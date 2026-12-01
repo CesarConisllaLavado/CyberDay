@@ -1,0 +1,158 @@
+# Zona Privada (analytics): Apache Spark Master + 2 Workers con soporte S3A (MinIO)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-master
+  namespace: cloudcommerce
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: spark-master
+  template:
+    metadata:
+      labels:
+        app: spark-master
+        zone: analytics
+        tier: spark
+    spec:
+      containers:
+        - name: spark-master
+          image: cloudcommerce/spark:2.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
+          ports:
+            - containerPort: 7077
+              name: spark-rpc
+            - containerPort: 7078
+              name: driver-rpc
+            - containerPort: 7079
+              name: blockmanager
+            - containerPort: 8080
+              name: webui
+          env:
+            - name: SPARK_MASTER_HOST
+              value: "spark-master"
+            - name: SPARK_MASTER_PORT
+              value: "7077"
+            - name: SPARK_MASTER_WEBUI_PORT
+              value: "8080"
+            - name: MINIO_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: cloudcommerce-config
+                  key: MINIO_ENDPOINT
+            - name: MINIO_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: cloudcommerce-config
+                  key: MINIO_BUCKET
+            - name: MINIO_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cloudcommerce-secrets
+                  key: MINIO_ACCESS_KEY
+            - name: MINIO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cloudcommerce-secrets
+                  key: MINIO_SECRET_KEY
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 8
+            periodSeconds: 10
+          volumeMounts:
+            - name: spark-jobs
+              mountPath: /opt/spark-jobs
+      volumes:
+        - name: spark-jobs
+          configMap:
+            name: spark-jobs-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spark-master
+  namespace: cloudcommerce
+spec:
+  type: NodePort
+  selector:
+    app: spark-master
+  ports:
+    - name: spark-rpc
+      port: 7077
+      targetPort: 7077
+    - name: driver-rpc
+      port: 7078
+      targetPort: 7078
+    - name: blockmanager
+      port: 7079
+      targetPort: 7079
+    - name: webui
+      port: 8080
+      targetPort: 8080
+      nodePort: 30088
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-worker
+  namespace: cloudcommerce
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: spark-worker
+  template:
+    metadata:
+      labels:
+        app: spark-worker
+        zone: analytics
+        tier: spark
+    spec:
+      containers:
+        - name: spark-worker
+          image: cloudcommerce/spark:2.0.0
+          imagePullPolicy: IfNotPresent
+          command:
+            [
+              "/opt/spark/bin/spark-class",
+              "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077",
+            ]
+          ports:
+            - containerPort: 8081
+              name: worker-webui
+          env:
+            - name: SPARK_LOCAL_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: SPARK_WORKER_CORES
+              value: "1"
+            - name: SPARK_WORKER_MEMORY
+              value: "512m"
+            - name: SPARK_WORKER_WEBUI_PORT
+              value: "8081"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8081
+            initialDelaySeconds: 10
+            periodSeconds: 10

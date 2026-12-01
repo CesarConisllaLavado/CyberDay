@@ -1,0 +1,223 @@
+# Políticas de red Zero-Trust dentro del namespace cloudcommerce.
+# Requiere Minikube con --cni=calico para su aplicación efectiva.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: cloudcommerce
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    # Permitir únicamente resolución DNS interna hacia CoreDNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-gateway-dmz
+  namespace: cloudcommerce
+spec:
+  podSelector:
+    matchLabels:
+      app: api-gateway
+      zone: dmz
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Único punto de entrada HTTP desde clientes externos hacia la zona DMZ
+    - ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: orders-api
+              zone: app
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-orders-api
+  namespace: cloudcommerce
+spec:
+  podSelector:
+    matchLabels:
+      app: orders-api
+      zone: app
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - {protocol: TCP, port: 8000}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - {protocol: TCP, port: 6379}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-payment-worker
+  namespace: cloudcommerce
+spec:
+  podSelector:
+    matchLabels:
+      app: payment-worker
+      zone: app
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - {protocol: TCP, port: 8001}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - {protocol: TCP, port: 5432}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - {protocol: TCP, port: 6379}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: minio
+      ports:
+        - {protocol: TCP, port: 9000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-data-layer
+  namespace: cloudcommerce
+spec:
+  podSelector:
+    matchLabels:
+      zone: data
+  policyTypes: [Ingress]
+  ingress:
+    # PostgreSQL y Redis accesibles solo por microservicios de zona app
+    - from:
+        - podSelector:
+            matchLabels:
+              zone: app
+      ports:
+        - {protocol: TCP, port: 5432}
+        - {protocol: TCP, port: 6379}
+        - {protocol: TCP, port: 9000}
+    # MinIO API accesible también desde el clúster Spark (zona analytics)
+    - from:
+        - podSelector:
+            matchLabels:
+              zone: analytics
+      ports:
+        - {protocol: TCP, port: 9000}
+    # Consola web de MinIO para inspección académica local
+    - ports:
+        - {protocol: TCP, port: 9001}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-spark-analytics
+  namespace: cloudcommerce
+spec:
+  podSelector:
+    matchLabels:
+      zone: analytics
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              zone: analytics
+      ports:
+        - {protocol: TCP, port: 7077}
+        - {protocol: TCP, port: 7078}
+        - {protocol: TCP, port: 7079}
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 8081}
+    # Acceso a Spark Master Web UI para inspección del DAG
+    - ports:
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 8081}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              zone: analytics
+      ports:
+        - {protocol: TCP, port: 7077}
+        - {protocol: TCP, port: 7078}
+        - {protocol: TCP, port: 7079}
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 8081}
+    - to:
+        - podSelector:
+            matchLabels:
+              app: minio
+      ports:
+        - {protocol: TCP, port: 9000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-observability
+  namespace: cloudcommerce
+spec:
+  podSelector:
+    matchLabels:
+      zone: observability
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 9090}
+        - {protocol: TCP, port: 3000}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - {protocol: TCP, port: 9090}
+    - to:
+        - podSelector:
+            matchLabels:
+              monitoring: enabled
+      ports:
+        - {protocol: TCP, port: 8000}
+        - {protocol: TCP, port: 8001}
+    # Acceso al API Server de Kubernetes para Service Discovery de pods en Prometheus
+    - ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 8443}
