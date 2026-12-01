@@ -1,21 +1,21 @@
-# CloudCommerce v2 — Arquitectura Cloud Resiliente, Escalable y Monitoreada
+# CloudCommerce — Arquitectura Cloud Resiliente, Escalable y Monitoreada
 
-Prototipo académico rediseñado desde cero para el procesamiento de pedidos y transacciones en campañas de alta demanda (CyberDay). Mejora sustancialmente la arquitectura inicial incorporando **API Gateway Nginx en zona DMZ**, **Redis Streams con Consumer Groups + DLQ + XAUTOCLAIM**, **Object Storage S3-compatible (MinIO)**, **StatefulSets con persistencia de bloques**, **Prometheus con Kubernetes Pod Service Discovery** y **endurecimiento de seguridad (non-root, PDB, Zero-Trust NetworkPolicies)**.
+Prototipo académico de arquitectura cloud para el procesamiento de pedidos y transacciones en campañas de alta demanda (CyberDay). Implementa **API Gateway Nginx en zona DMZ**, **microservicios FastAPI y Worker asíncrono**, **Redis Streams con Consumer Groups, `XAUTOCLAIM` y Dead Letter Queue**, **PostgreSQL**, **Object Storage S3-compatible (MinIO)**, **Apache Spark (Master + 2 Workers)** y observabilidad por pod con **Prometheus y Grafana**.
 
-> **Documentación académica completa (15 secciones):** consulta [docs/INFORME_PROYECTO_FINAL.md](docs/INFORME_PROYECTO_FINAL.md).
+> **Documentación académica completa:** consulta [docs/INFORME_PROYECTO_FINAL.md](docs/INFORME_PROYECTO_FINAL.md).
 
 ---
 
-## Mejoras clave respecto a la versión anterior (`CyberDay`)
+## Componentes principales
 
-| Área | Versión anterior (`CyberDay`) | Nueva arquitectura (`CloudCommerce v2`) |
+| Capa | Tecnología | Rol en la arquitectura |
 |---|---|---|
-| **Exposición / Red** | `orders-api` expuesto directo por `NodePort` | **API Gateway Nginx** en zona `dmz` (`NodePort 30080`), rate limiting, `X-Request-ID`, `orders-api` en zona privada `app` |
-| **Mensajería** | Redis `RPUSH`/`BLPOP` (riesgo de pérdida si cae un worker) | **Redis Streams (`XREADGROUP`/`XACK`)**, recuperación de huérfanos (`XAUTOCLAIM`) y **Dead Letter Queue (`orders:dlq`)** |
-| **Almacenamiento analítico** | Archivo compartido `orders.jsonl` sobre PVC `ReadWriteMany` hostpath | **MinIO (S3 Object Storage)** con objetos JSON inmutables particionados por fecha (`raw/dt=YYYY-MM-DD/...`) y salida **Parquet/JSON** |
-| **Persistencia de datos** | `Deployment` para PostgreSQL y Redis sin persistencia | **`StatefulSet`** con `volumeClaimTemplates` (RWO) para PostgreSQL, Redis (con AOF) y MinIO |
-| **Observabilidad** | Scrape estático al `Service` (oculta pods individuales) | **Kubernetes Pod Service Discovery** con RBAC mínimo: métricas y CPU/RAM **por pod**, backlog de stream y DLQ |
-| **Resiliencia y seguridad** | Contenedores como `root`, HPA solo en API, sin PDB | Contenedores **non-root**, `PodDisruptionBudget`, HPA en API **y** Worker, `ConnectionPool` en PostgreSQL y `LimitRange` |
+| **Zona DMZ (Entrada)** | Nginx (`api-gateway`) | Único punto de entrada (`NodePort 30080`), balanceo L7, *rate limiting* y trazabilidad `X-Request-ID`. |
+| **Zona App (Microservicios)** | FastAPI (`orders-api`) + Python (`payment-worker`) | Validación, idempotencia atómica, *connection pooling*, procesamiento asíncrono con reintentos y DLQ. |
+| **Zona Data (Persistencia y Mensajería)** | PostgreSQL 16 + Redis 7 Streams + MinIO S3 | `StatefulSet` con volúmenes persistentes RWO; almacenamiento relacional ACID, streams con ACK y objetos JSON/Parquet. |
+| **Zona Analytics (Big Data)** | Apache Spark 3.5.3 (Master + 2 Workers) | Procesamiento distribuido vía `spark-submit` leyendo y escribiendo en MinIO mediante protocolo S3A. |
+| **Zona Observability** | Prometheus (K8s Pod SD) + Grafana | Descubrimiento dinámico de réplicas, métricas de negocio/recursos por pod y alertas automáticas. |
+| **Seguridad y Resiliencia** | Calico Zero-Trust, HPA, PDB, Non-Root | Políticas `default-deny-all`, autoscaling en API y Worker, `PodDisruptionBudget` y contenedores sin privilegios. |
 
 ---
 
@@ -44,9 +44,9 @@ kubectl get pods -n kube-system | Select-String calico
 
 ---
 
-## 2. Desplegar toda la plataforma
+## 2. Desplegar la plataforma
 
-Desde la carpeta `CloudCommerce`:
+Desde la raíz del proyecto:
 
 ```powershell
 ./scripts/deploy.ps1
@@ -114,7 +114,7 @@ minikube -p minikube service grafana -n cloudcommerce --url
 minikube -p minikube service prometheus -n cloudcommerce --url
 ```
 
-- **Grafana:** usuario `admin`, contraseña `cloudcommerce_grafana_demo` (carpeta **CloudCommerce** -> dashboard **CloudCommerce v2 — Observabilidad CyberDay**).
+- **Grafana:** usuario `admin`, contraseña `cloudcommerce_grafana_demo` (carpeta **CloudCommerce** -> dashboard **CloudCommerce — Observabilidad CyberDay**).
 - **Prometheus:** verifica en `Status -> Targets` que cada pod de `orders-api` y `payment-worker` aparece descubierto individualmente.
 
 ---

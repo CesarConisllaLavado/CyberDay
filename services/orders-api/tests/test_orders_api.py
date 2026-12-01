@@ -1,4 +1,4 @@
-"""Pruebas unitarias para orders-api (CloudCommerce v2)."""
+"""Pruebas unitarias para orders-api (CloudCommerce)."""
 
 from __future__ import annotations
 

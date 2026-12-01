@@ -1,6 +1,6 @@
 {
-  "title": "CloudCommerce v2 — Observabilidad CyberDay",
-  "uid": "cloudcommerce-obs-v2",
+  "title": "CloudCommerce — Observabilidad CyberDay",
+  "uid": "cloudcommerce-obs",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "5s",

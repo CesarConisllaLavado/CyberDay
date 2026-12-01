@@ -1,4 +1,4 @@
-# Diseño e Implementación de una Arquitectura Cloud Resiliente, Escalable y Monitoreada para el Procesamiento de Pedidos y Transacciones de un Comercio Electrónico (CloudCommerce v2)
+# Diseño e Implementación de una Arquitectura Cloud Resiliente, Escalable y Monitoreada para el Procesamiento de Pedidos y Transacciones de un Comercio Electrónico (CloudCommerce)
 
 > **Nota sobre supuestos del entorno de ejecución:** Este documento y su prototipo reproducible están diseñados para ejecutarse localmente en **Windows 10/11 con PowerShell, Docker Desktop, Minikube (`--driver=docker --cni=calico`) y `kubectl`**, asignando mínimo **6 vCPU y 10 GiB RAM** al clúster. Todas las mediciones reales de latencia, throughput, recuperación y cotizaciones cloud vigentes aparecen marcadas con `[COMPLETAR TRAS LA IMPLEMENTACIÓN]` para que el equipo registre evidencia propia sin inventar datos.
 
@@ -32,7 +32,7 @@
 | Campo | Detalle |
 |---|---|
 | **Título** | Diseño e implementación de una arquitectura Cloud resiliente, escalable y monitoreada para el procesamiento de pedidos y transacciones de un comercio electrónico |
-| **Nombre del prototipo** | **CloudCommerce v2** |
+| **Nombre del prototipo** | **CloudCommerce** |
 | **Problema** | Una tienda virtual sobre infraestructura tradicional sufre saturación, latencia elevada, errores de pago, puntos únicos de falla y ausencia de observabilidad durante picos de demanda como CyberDay. |
 | **Objetivo general** | Diseñar, implementar y validar un prototipo de arquitectura cloud contenerizada y desacoplada capaz de distribuir carga, procesar transacciones en paralelo, analizar lotes distribuidos con Spark, monitorear el estado en tiempo real y recuperarse automáticamente ante fallas controladas. |
 | **Objetivos específicos** | 1) Segmentar la red en zonas pública (DMZ) y privadas con políticas Zero-Trust.<br>2) Desplegar microservicios desacoplados en Kubernetes con réplicas, límites, HPA y PDB.<br>3) Ejecutar analítica distribuida sobre un clúster Apache Spark (Master + 2 Workers) leyendo desde Object Storage S3.<br>4) Instrumentar observabilidad por pod con Prometheus y Grafana y medir recuperación ante caos controlado.<br>5) Evaluar técnica y económicamente (CAPEX/OPEX) la solución frente a un Data Center físico on-premise. |
@@ -162,10 +162,10 @@ Tabla `orders` con clave primaria `id (UUID)`, restricción `UNIQUE (idempotency
 
 ## 6. Implementación reproducible
 
-### Estructura de carpetas (`CloudCommerce/`)
+### Estructura del proyecto
 
 ```text
-CloudCommerce/
+./
 ├── README.md
 ├── docs/
 │   └── INFORME_PROYECTO_FINAL.md
@@ -333,7 +333,7 @@ Prometheus utiliza **Kubernetes Pod Service Discovery** (`role: pod`) con un `Se
 
 ### Posibles preguntas del docente y respuestas clave
 
-- **¿Por qué cambiaron de listas Redis (`BLPOP`) a Redis Streams?** Porque `BLPOP` elimina el mensaje al leerlo; si el worker muere a mitad del pago, el pedido se pierde. Con Redis Streams (`XREADGROUP` + `XACK` + `XAUTOCLAIM`), otro worker recupera mensajes pendientes automáticamente y los fallos persistentes pasan a la DLQ.
+- **¿Por qué usar Redis Streams en lugar de listas simples (`BLPOP`)?** Porque `BLPOP` elimina el mensaje al leerlo; si el worker muere a mitad del pago, el pedido se pierde. Con Redis Streams (`XREADGROUP` + `XACK` + `XAUTOCLAIM`), otro worker recupera mensajes pendientes automáticamente y los fallos persistentes pasan a la DLQ.
 - **¿Por qué usar MinIO en lugar de un volumen compartido hostpath?** Porque escribir concurrentemente en un mismo archivo desde múltiples pods corrompe líneas y no escala en cloud. MinIO replica el patrón S3 real mediante objetos inmutables particionados que Spark lee en paralelo vía S3A.
 - **¿Este prototipo tiene alta disponibilidad real de producción?** No; al correr en un solo nodo Minikube y tener una réplica de PostgreSQL, Redis y Spark Master, demuestra los mecanismos de resiliencia en la capa stateless y mensajería, pero producción requiere múltiples zonas de disponibilidad y bases de datos administradas Multi-AZ.
 
@@ -343,7 +343,7 @@ Prometheus utiliza **Kubernetes Pod Service Discovery** (`role: pod`) con un `Se
 
 ### Conclusiones
 
-- El rediseño en **CloudCommerce v2** resuelve las vulnerabilidades estructurales de una arquitectura monolítica o acoplada, demostrando aislamiento de red, procesamiento asíncrono confiable, observabilidad granular por pod y analítica distribuida en un entorno 100% reproducible.
+- La arquitectura de **CloudCommerce** resuelve las vulnerabilidades estructurales de una infraestructura monolítica o acoplada, demostrando aislamiento de red, procesamiento asíncrono confiable, observabilidad granular por pod y analítica distribuida en un entorno 100% reproducible.
 
 ### Limitaciones y trabajo futuro
 
