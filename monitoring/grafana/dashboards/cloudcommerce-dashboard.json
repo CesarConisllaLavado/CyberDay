@@ -1,0 +1,148 @@
+{
+  "title": "CloudCommerce v2 — Observabilidad CyberDay",
+  "uid": "cloudcommerce-obs-v2",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "timezone": "browser",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Pods Activos por Servicio (up)",
+      "type": "stat",
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum by (app) (up{app=~\"orders-api|payment-worker\"})",
+          "legendFormat": "{{app}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": 0 },
+              { "color": "yellow", "value": 1 },
+              { "color": "green", "value": 2 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Pedidos Aceptados vs Reintentos Idempotentes (/s)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 9, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(orders_api_orders_created_total[1m]))",
+          "legendFormat": "Nuevos (orders/s)"
+        },
+        {
+          "expr": "sum(rate(orders_api_orders_idempotent_hits_total[1m]))",
+          "legendFormat": "Duplicados idempotentes/s"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Latencia HTTP orders-api (p50 y p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 9, "x": 15, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "s" }
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(orders_api_http_request_duration_seconds_bucket[1m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(orders_api_http_request_duration_seconds_bucket[1m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Errores HTTP 5xx (/s)",
+      "type": "stat",
+      "gridPos": { "h": 2, "w": 6, "x": 0, "y": 5 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(orders_api_http_requests_total{status_code=~\"5..\"}[1m])) or vector(0)",
+          "legendFormat": "5xx/s"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Redis Streams: Pendientes de ACK y DLQ",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "max(payment_worker_stream_pending)",
+          "legendFormat": "Pendientes sin ACK"
+        },
+        {
+          "expr": "max(payment_worker_dlq_length)",
+          "legendFormat": "Mensajes en DLQ"
+        },
+        {
+          "expr": "sum(rate(payment_worker_autoclaimed_total[1m]))",
+          "legendFormat": "Reclamados XAUTOCLAIM/s"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Pagos Procesados por Estado (/s)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "sum by (status) (rate(payment_worker_orders_processed_total[1m]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Uso de CPU por Pod (cores/s)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "targets": [
+        {
+          "expr": "rate(process_cpu_seconds_total{app=~\"orders-api|payment-worker\"}[1m])",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Memoria Residente por Pod (MB)",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "Prometheus" },
+      "fieldConfig": {
+        "defaults": { "unit": "decmbytes" }
+      },
+      "targets": [
+        {
+          "expr": "process_resident_memory_bytes{app=~\"orders-api|payment-worker\"} / 1024 / 1024",
+          "legendFormat": "{{pod}}"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+groups:
+  - name: cloudcommerce-alerts
+    rules:
+      - alert: ServiceReplicasDegraded
+        expr: sum by (app) (up{app=~"orders-api|payment-worker"}) < 2
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Réplicas degradadas en {{ $labels.app }}"
+          description: "El servicio {{ $labels.app }} tiene menos de 2 pods activos durante más de 15s."
+
+      - alert: ServiceCompletelyDown
+        expr: sum by (app) (up{app=~"orders-api|payment-worker"}) == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Servicio caído: {{ $labels.app }}"
+          description: "No hay ningún pod disponible para {{ $labels.app }}."
+
+      - alert: OrdersApiHighLatencyP95
+        expr: histogram_quantile(0.95, sum(rate(orders_api_http_request_duration_seconds_bucket[1m])) by (le)) > 0.5
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latencia p95 elevada en orders-api"
+          description: "El percentil 95 de latencia HTTP supera 500 ms durante 30s."
+
+      - alert: OrdersApiHttpErrorsHigh
+        expr: sum(rate(orders_api_http_requests_total{status_code=~"5.."}[1m])) > 0.1
+        for: 20s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Errores HTTP 5xx en orders-api"
+          description: "Se detecta una tasa sostenida de respuestas HTTP 5xx."
+
+      - alert: PaymentStreamBacklogHigh
+        expr: max(payment_worker_stream_pending) > 50
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Acumulación de mensajes pendientes en Redis Streams"
+          description: "Existen más de 50 mensajes sin ACK en el consumer group payment-workers."
+
+      - alert: PaymentDlqMessagesDetected
+        expr: max(payment_worker_dlq_length) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Mensajes detectados en Dead Letter Queue (orders:dlq)"
+          description: "Uno o más pedidos fallaron todos los reintentos y fueron enrutados a la DLQ."
